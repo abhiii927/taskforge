@@ -43,6 +43,63 @@ class TaskQueue:
                 (job_id, task_name, json.dumps(payload), max_retries, now, now),
             )
         return job_id
+    def claim_job(self, worker_id: str) -> dict | None:
+        conn = self._connect()
+        try:
+            # Write lock taaki 2 workers ek hi job na utha lein
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                """
+                SELECT id, task_name, payload, attempts, max_retries
+                FROM jobs
+                WHERE status = 'PENDING'
+                ORDER BY created_at ASC
+                LIMIT 1
+                """
+            ).fetchone()
+
+            if row is None:
+                conn.execute("COMMIT")
+                return None
+
+            now = time.time()
+            conn.execute(
+                """
+                UPDATE jobs
+                SET status = 'RUNNING', attempts = attempts + 1, updated_at = ?
+                WHERE id = ?
+                """,
+                (now, row["id"]),
+            )
+            conn.execute("COMMIT")
+
+            return {
+                "id": row["id"],
+                "task_name": row["task_name"],
+                "payload": json.loads(row["payload"]),
+                "attempts": row["attempts"] + 1,
+                "max_retries": row["max_retries"],
+                "worker_id": worker_id,
+            }
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+    def complete_job(self, job_id: str) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE jobs SET status = 'COMPLETED', updated_at = ? WHERE id = ?",
+                (time.time(), job_id),
+            )
+
+    def fail_job(self, job_id: str) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE jobs SET status = 'FAILED', updated_at = ? WHERE id = ?",
+                (time.time(), job_id),
+            )
 
 
 if __name__ == "__main__":
