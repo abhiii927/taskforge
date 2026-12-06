@@ -93,7 +93,6 @@ class TaskQueue:
                 "UPDATE jobs SET status = 'COMPLETED', updated_at = ? WHERE id = ?",
                 (time.time(), job_id),
             )
-
     def fail_job(self, job_id: str) -> None:
         with self._connect() as conn:
             conn.execute(
