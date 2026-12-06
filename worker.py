@@ -28,6 +28,9 @@ def run_worker(poll_interval: float = 0.5) -> None:
 
     try:
         while True:
+            recovered = queue.requeue_stale_jobs(timeout_seconds=10.0)
+            if recovered:
+                print(f"[{worker_id}] Re-queued {recovered} stale job(s)")
             job = queue.claim_job(worker_id)
             if not job:
                 time.sleep(poll_interval)

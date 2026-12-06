@@ -46,7 +46,7 @@ class TaskQueue:
     def claim_job(self, worker_id: str) -> dict | None:
         conn = self._connect()
         try:
-           
+            # Write lock taaki 2 workers ek hi job na utha lein
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
                 """
