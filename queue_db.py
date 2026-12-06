@@ -43,10 +43,10 @@ class TaskQueue:
                 (job_id, task_name, json.dumps(payload), max_retries, now, now),
             )
         return job_id
+
     def claim_job(self, worker_id: str) -> dict | None:
         conn = self._connect()
         try:
-            # Write lock taaki 2 workers ek hi job na utha lein
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
                 """
@@ -100,6 +100,19 @@ class TaskQueue:
                 "UPDATE jobs SET status = 'FAILED', updated_at = ? WHERE id = ?",
                 (time.time(), job_id),
             )
+
+    def requeue_stale_jobs(self, timeout_seconds: float = 10.0) -> int:
+        cutoff = time.time() - timeout_seconds
+        with self._connect() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE jobs
+                SET status = 'PENDING', updated_at = ?
+                WHERE status = 'RUNNING' AND updated_at < ?
+                """,
+                (time.time(), cutoff),
+            )
+            return cursor.rowcount
 
 
 if __name__ == "__main__":
